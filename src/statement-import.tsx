@@ -11,6 +11,19 @@ export default function StatementImport(){
  const {state,busy,save,setError}=useCloud();
  const [file,setFile]=useState<File|null>(null),[password,setPassword]=useState(''),[reading,setReading]=useState(false),[preview,setPreview]=useState<Any>(null),[mappings,setMappings]=useState<Any>({}),[edits,setEdits]=useState<Any>({}),[message,setMessage]=useState(''),[issue,setIssue]=useState(''),[agreed,setAgreed]=useState(false),[undo,setUndo]=useState<Any>(null),[showRaw,setShowRaw]=useState<Any>(null),[confirm,setConfirm]=useState(false);
  const statuses=useMemo(()=>preview?importStatus(preview,state):[],[preview,state]);
+ const accountRanges=useMemo(()=>{
+  const ranges=new Map<string,{first:string,last:string}>();
+  for(const entry of state.transactions){
+   if(entry.source?.provider!=='wechat' && entry.source?.provider!=='hsbc')continue;
+   const range=ranges.get(entry.account);
+   if(!range)ranges.set(entry.account,{first:entry.date,last:entry.date});
+   else {
+    if(entry.date<range.first)range.first=entry.date;
+    if(entry.date>range.last)range.last=entry.date;
+   }
+  }
+  return ranges;
+ },[state.transactions]);
  const fresh=statuses.filter((s:string)=>s==='new').length,duplicates=statuses.length-fresh;
  async function read(){
   if(!file)return;setReading(true);setIssue('');setMessage('');setPreview(null);setEdits({});setAgreed(false);setConfirm(false);
@@ -28,6 +41,15 @@ export default function StatementImport(){
  const possibleCount=preview?.rows.filter(possible).length||0;
  const directionLabel=(r:Any)=>r.direction==='in'?'收入':r.direction==='out'?'支出':'不计现金';
  return <div className="statement-import">
+ <section className="panel"><h2>各账户已导入的账单范围</h2>
+ <p className="fine-print">按已导入流水的首末交易日统计，中间可能有未导入的月份。</p>
+ {state.accounts.map((account:Any)=>{
+  const range=accountRanges.get(account.id);
+  const formatDay=(iso:string)=>{const [year,month,day]=iso.split('-');return `${year}年${Number(month)}月${Number(day)}日`;};
+  return <div className="import-history" key={account.id}><div><strong>{account.name} · {account.currency}</strong>
+   <small>{range ? formatDay(range.first)+(range.last===range.first?'':' 至 '+formatDay(range.last)) : '尚未导入账单'}</small></div></div>;
+ })}
+ </section>
  <section className="panel"><div className="section-head"><h2>导入往期账单</h2><FileUp size={20}/></div><p className="import-intro">支持微信支付原始 Excel（.xlsx）和汇丰原始文字版 PDF 结单。先在本机解析、逐笔预览并核对，再确认入账。可导入覆盖更长时期的账单：按流水标识跳过已导入记录，只新增差集（A − B），不覆盖原有分类和备注。</p><div className="import-file-grid"><label className="field"><span>选择账单文件</span><input type="file" accept=".xlsx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={reading||busy} onChange={e=>{setFile(e.target.files?.[0]||null);setPreview(null);setIssue('');setMessage('');setAgreed(false);}}/></label><label className="field"><span>PDF 打开密码（如有，仅用于本机读取）</span><input type="password" value={password} autoComplete="off" onChange={e=>setPassword(e.target.value)} disabled={reading}/></label></div><button className="primary" disabled={!file||reading||busy} onClick={read}><FileUp size={15}/>{reading?'正在本机解析…':'读取并预览'}</button><details className="import-help"><summary>从汇丰香港 App 获取消费记录</summary><ol><li>打开 HSBC HK App → 账户 → 选择扣账卡或信用卡 → 电子结单 / 交易记录。</li><li>选好月份后导出或分享为 PDF（要文字版，不要截图或扫描件）。</li><li>回到这里选择该 PDF 导入；「汇丰提醒」记过的账会和结单自动对账。</li></ol><p>应用不会代你登录汇丰或抓取账户数据：汇丰没有面向个人的交易 API，代为登录也不安全。你可以从 App 或网上理财导出结单再导入。</p></details><p className="fine-print">不会自动上传 PDF 或 Excel。确认后的交易明细会像手动记账一样保存和同步。扫描图片 PDF 暂不支持；遇到无法识别或余额不平会阻止导入，不会跳过后假装完成。</p></section>
  {issue&&<div className="alert" role="alert">{issue}</div>}{message&&<div className="import-success" role="status"><CheckCircle2 size={18}/>{message}</div>}
  {preview&&<>
