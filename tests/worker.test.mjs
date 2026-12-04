@@ -36,3 +36,49 @@ test('快捷指令字段错误准确指出字段，时间格式编号可通过UU
  const missing={...body};delete missing.dryRun;assert.equal((await send(missing)).status,400);
  for(const [field,value] of [['eventId','2026-11-14'],['dryRun','True'],['accountName',null],['amount','not money']]){const r=await send({...body,[field]:value});assert.equal(r.status,400);assert.deepEqual((await r.json()).fields,[field]);}
 });
+
+import {handleAlert} from '../sync-worker/capture.mjs';
+test('汇丰提醒接口：字段校验、dryRun、幂等与日期保留', async () => {
+  const env = { DB: fixture(), SYNC_TOKEN_HASH: await tokenHash(token) };
+  const s = emptyState();
+  s.accounts.push({ id: crypto.randomUUID(), name: '汇丰扣账卡', currency: 'HKD', opening: 10000 });
+  await handleAPI(req('PUT', { revision: 0, state: s }), env);
+  const send = (body, auth = true) => handleAlert(new Request(origin + '/api/capture/hsbc-alert', {
+    method: 'POST', headers: auth ? { Authorization: 'Bearer ' + token } : {}, body: JSON.stringify(body),
+  }), env, handleAPI);
+  const body = { eventId: crypto.randomUUID(), accountName: '汇丰扣账卡', currency: 'HKD', amount: '94.50',
+    merchant: 'Keeta HONG KONG HK', date: '2026-11-19', card: '4690', dryRun: true };
+  assert.equal((await send(body, false)).status, 401);
+  assert.equal((await send({ ...body, amount: '0' })).status, 400);
+  assert.equal((await send({ ...body, currency: 'USD' })).status, 400);
+  assert.equal((await send({ ...body, date: '2099-01-01' })).status, 400);
+  const dry = await (await send(body)).json();
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.parsed.amount, '94.50');
+  assert.equal((await (await handleAPI(req(), env)).json()).state.transactions.length, 0);
+  const real = await (await send({ ...body, dryRun: false })).json();
+  assert.equal(real.duplicate, false);
+  assert.equal((await (await send({ ...body, dryRun: false })).json()).duplicate, true);
+  assert.equal((await send({ ...body, amount: '95.00', dryRun: false })).status, 409);
+  const saved = await (await handleAPI(req(), env)).json();
+  assert.equal(saved.state.transactions.length, 1);
+  assert.equal(saved.state.transactions[0].amount, 9450);
+  assert.equal(saved.state.transactions[0].date, '2026-11-19');
+  assert.equal(saved.state.transactions[0].note, '汇丰提醒 · Keeta HONG KONG HK');
+});
+
+test('汇丰提醒支持 noteSuffix，把原币金额写在备注里', async () => {
+  const env = { DB: fixture(), SYNC_TOKEN_HASH: await tokenHash(token) };
+  const s = emptyState();
+  s.accounts.push({ id: crypto.randomUUID(), name: '汇丰扣账卡', currency: 'HKD', opening: 0 });
+  await handleAPI(req('PUT', { revision: 0, state: s }), env);
+  const send = (b) => handleAlert(new Request(origin + '/api/capture/hsbc-alert', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: JSON.stringify(b),
+  }), env, handleAPI);
+  const body = { eventId: crypto.randomUUID(), accountName: '汇丰扣账卡', currency: 'HKD', amount: '41.25',
+    merchant: 'DeepSeek HK HK', date: '2026-11-19', card: '4690', noteSuffix: 'USD 5.30 @ 7.7821', dryRun: false };
+  const result = await (await send(body)).json();
+  assert.equal(result.duplicate, false);
+  const saved = await (await handleAPI(req(), env)).json();
+  assert.equal(saved.state.transactions[0].note, '汇丰提醒 · DeepSeek HK HK · USD 5.30 @ 7.7821');
+});

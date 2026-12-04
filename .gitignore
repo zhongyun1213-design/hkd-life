@@ -1,4 +1,4 @@
-node_modules/
+﻿node_modules/
 dist/
 release/
 .dev.vars*
@@ -7,3 +7,10 @@ release/
 *.tsbuildinfo
 *.log
 .DS_Store
+alerts.config.json
+alerts-state.json
+alerts-state.json.tmp
+*.eml
+alerts-rates.json
+alerts-rates.json.tmp
+design/

@@ -3,6 +3,7 @@ import { FileUp,CheckCircle2,AlertCircle,Trash2 } from 'lucide-react';
 import { useCloud } from './use-cloud';
 import { readStatement } from './import-readers';
 import { prepareImport,applyImport,importStatus,undoImport } from '../lib/import-apply.mjs';
+import { suggestAccountId } from '../lib/import-mapping.mjs';
 import { cents,totals } from '../lib/statement-import.mjs';
 type Any=any;
 const money=(n:number)=>new Intl.NumberFormat('en-HK',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n/100);
@@ -15,7 +16,7 @@ export default function StatementImport(){
   if(!file)return;setReading(true);setIssue('');setMessage('');setPreview(null);setEdits({});setAgreed(false);setConfirm(false);
   try{
    const parsed=await readStatement(file,password),p=await prepareImport(parsed,file.name,parsed.fileId),mapping:Any={};
-   for(const g of p.groups){const a=state.accounts.find((a:Any)=>a.importRef===g.importRef);mapping[g.id]={account:a?.id||'new',name:g.name,opening:g.opening??0};}
+   for(const g of p.groups){mapping[g.id]={account:suggestAccountId(g,state.accounts),name:g.name,opening:g.opening??0};}
    setMappings(mapping);setPreview(p);
   }catch(e:Any){setIssue(e.message||'无法读取文件，请确认是原始导出格式');}finally{setReading(false);}
  }
@@ -27,7 +28,7 @@ export default function StatementImport(){
  const possibleCount=preview?.rows.filter(possible).length||0;
  const directionLabel=(r:Any)=>r.direction==='in'?'收入':r.direction==='out'?'支出':'不计现金';
  return <div className="statement-import">
- <section className="panel"><div className="section-head"><h2>导入往期账单</h2><FileUp size={20}/></div><p className="import-intro">支持微信支付原始 Excel（.xlsx）和汇丰原始文字版 PDF 结单。先在本机解析、逐笔预览并核对，再确认入账。可导入覆盖更长时期的账单：按流水标识跳过已导入记录，只新增差集（A − B），不覆盖原有分类和备注。</p><div className="import-file-grid"><label className="field"><span>选择账单文件</span><input type="file" accept=".xlsx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={reading||busy} onChange={e=>{setFile(e.target.files?.[0]||null);setPreview(null);setIssue('');setMessage('');setAgreed(false);}}/></label><label className="field"><span>PDF 打开密码（如有，仅用于本机读取）</span><input type="password" value={password} autoComplete="off" onChange={e=>setPassword(e.target.value)} disabled={reading}/></label></div><button className="primary" disabled={!file||reading||busy} onClick={read}><FileUp size={15}/>{reading?'正在本机解析…':'读取并预览'}</button><p className="fine-print">不会自动上传 PDF 或 Excel。确认后的交易明细会像手动记账一样保存和同步。扫描图片 PDF 暂不支持；遇到无法识别或余额不平会阻止导入，不会跳过后假装完成。</p></section>
+ <section className="panel"><div className="section-head"><h2>导入往期账单</h2><FileUp size={20}/></div><p className="import-intro">支持微信支付原始 Excel（.xlsx）和汇丰原始文字版 PDF 结单。先在本机解析、逐笔预览并核对，再确认入账。可导入覆盖更长时期的账单：按流水标识跳过已导入记录，只新增差集（A − B），不覆盖原有分类和备注。</p><div className="import-file-grid"><label className="field"><span>选择账单文件</span><input type="file" accept=".xlsx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={reading||busy} onChange={e=>{setFile(e.target.files?.[0]||null);setPreview(null);setIssue('');setMessage('');setAgreed(false);}}/></label><label className="field"><span>PDF 打开密码（如有，仅用于本机读取）</span><input type="password" value={password} autoComplete="off" onChange={e=>setPassword(e.target.value)} disabled={reading}/></label></div><button className="primary" disabled={!file||reading||busy} onClick={read}><FileUp size={15}/>{reading?'正在本机解析…':'读取并预览'}</button><details className="import-help"><summary>从汇丰香港 App 获取消费记录</summary><ol><li>打开 HSBC HK App → 账户 → 选择扣账卡或信用卡 → 电子结单 / 交易记录。</li><li>选好月份后导出或分享为 PDF（要文字版，不要截图或扫描件）。</li><li>回到这里选择该 PDF 导入；「汇丰提醒」记过的账会和结单自动对账。</li></ol><p>应用不会代你登录汇丰或抓取账户数据：汇丰没有面向个人的交易 API，代为登录也不安全。你可以从 App 或网上理财导出结单再导入。</p></details><p className="fine-print">不会自动上传 PDF 或 Excel。确认后的交易明细会像手动记账一样保存和同步。扫描图片 PDF 暂不支持；遇到无法识别或余额不平会阻止导入，不会跳过后假装完成。</p></section>
  {issue&&<div className="alert" role="alert">{issue}</div>}{message&&<div className="import-success" role="status"><CheckCircle2 size={18}/>{message}</div>}
  {preview&&<>
  <section className="panel"><div className="section-head"><h2>{preview.label} · 导入预览</h2><small>{preview.fileName}</small></div><p className="fine-print">{preview.period}</p><div className="import-summary"><div><small>识别流水</small><strong>{preview.rows.length}<span> 笔</span></strong></div><div><small>本次新增</small><strong>{fresh}<span> 笔</span></strong></div><div><small>重复跳过</small><strong>{duplicates}<span> 笔</span></strong></div><div><small>核对项目</small><strong>{preview.checks.filter((c:Any)=>c.ok).length}<span> / {preview.checks.length}</span></strong></div></div>

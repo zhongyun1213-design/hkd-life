@@ -4,7 +4,7 @@ import { protectHistory } from '../lib/history.mjs';
 import { protectImportHistory } from '../lib/import-history.mjs';
 import {authorized} from './auth.mjs';
 import {handleNews,runNewsJob} from './news-routes.mjs';
-import {handleCapture} from './capture.mjs';
+import {handleCapture,handleAlert} from './capture.mjs';
 export {tokenHash} from './auth.mjs';
 async function limitedText(request){const reader=request.body?.getReader();if(!reader)return '';const chunks=[];let size=0;for(;;){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;if(size>6e6){await reader.cancel();throw Error('BODY_TOO_LARGE');}chunks.push(value);}const all=new Uint8Array(size);let at=0;for(const c of chunks){all.set(c,at);at+=c.length;}return new TextDecoder().decode(all);}
 export async function handleAPI(request,env){
@@ -33,4 +33,4 @@ export async function handleAPI(request,env){
  return reply({state,revision,updatedAt});
  }catch{return reply({error:'同步存储暂时不可用，请检查数据库迁移'},503);}
 }
-export default {async fetch(request,env){const path=new URL(request.url).pathname;if(path==='/api/news'||path.startsWith('/api/news/'))return handleNews(request,env);if(path==='/api/capture/apple-pay')return handleCapture(request,env,handleAPI);if(path==='/api/state')return handleAPI(request,env);return env.ASSETS?env.ASSETS.fetch(request):new Response('Not found',{status:404});},async scheduled(controller,env,ctx){ctx.waitUntil(runNewsJob(env,{now:new Date(controller.scheduledTime)}));}};
+export default {async fetch(request,env){const path=new URL(request.url).pathname;if(path==='/api/news'||path.startsWith('/api/news/'))return handleNews(request,env);if(path==='/api/capture/apple-pay')return handleCapture(request,env,handleAPI);if(path==='/api/capture/hsbc-alert')return handleAlert(request,env,handleAPI);if(path==='/api/state')return handleAPI(request,env);return env.ASSETS?env.ASSETS.fetch(request):new Response('Not found',{status:404});},async scheduled(controller,env,ctx){ctx.waitUntil(runNewsJob(env,{now:new Date(controller.scheduledTime)}));}};

@@ -1,0 +1,18 @@
+{
+  "imap": {
+    "host": "imap.gmail.com",
+    "port": 993,
+    "secure": true,
+    "user": "you@gmail.com",
+    "password": "Gmail 应用专用密码（16 位，去掉空格也可以）"
+  },
+  "workerUrl": "https://hkd-life.你的子域.workers.dev",
+  "syncKey": "应用里生成的同步密钥",
+  "mailbox": "INBOX",
+  "days": 7,
+  "accounts": {
+    "default": "汇丰扣账卡",
+    "4690": "汇丰扣账卡"
+  },
+  "stateFile": "alerts-state.json"
+}
